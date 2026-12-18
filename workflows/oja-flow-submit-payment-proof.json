@@ -1,0 +1,414 @@
+{
+    "name":  "Oja Flow - Submit Payment Proof",
+    "nodes":  [
+                  {
+                      "name":  "Proof Input",
+                      "type":  "n8n-nodes-base.executeWorkflowTrigger",
+                      "typeVersion":  1.3,
+                      "position":  [
+                                       0,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "inputSource":  "workflowInputs",
+                                         "workflowInputs":  {
+                                                                "values":  [
+                                                                               {
+                                                                                   "name":  "customer_chat_id",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "customer_name",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "file_id",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "file_type",
+                                                                                   "type":  "string"
+                                                                               }
+                                                                           ]
+                                                            }
+                                     }
+                  },
+                  {
+                      "name":  "Get Orders",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       224,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "Z4tacWC3ZuEkRty5"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "customer_chat_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $(\u0027Proof Input\u0027).first().json.customer_chat_id }}"
+                                                                            },
+                                                                            {
+                                                                                "keyName":  "status",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "awaiting_proof"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "returnAll":  true
+                                     }
+                  },
+                  {
+                      "name":  "Pick Open Order",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       448,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "language":  "javaScript",
+                                         "jsCode":  "const inp = $(\u0027Proof Input\u0027).first().json;\nconst cust = String(inp.customer_chat_id || \u0027\u0027).trim();\nconst open = $input.all().map(i =\u003e i.json).filter(r =\u003e r.order_id \u0026\u0026 String(r.customer_chat_id) === cust \u0026\u0026 r.status === \u0027awaiting_proof\u0027);\nif (!open.length) return [{ json: { ok: false } }];\nopen.sort((a, b) =\u003e new Date(b.created_at || b.createdAt) - new Date(a.created_at || a.createdAt));\nreturn [{ json: Object.assign({ ok: true, file_id: inp.file_id, file_type: inp.file_type }, open[0]) }];"
+                                     }
+                  },
+                  {
+                      "name":  "Order Found?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       672,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $json.ok }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "Mark Pending Owner",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       896,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "update",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "Z4tacWC3ZuEkRty5"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "order_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $(\u0027Pick Open Order\u0027).first().json.order_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "columns":  {
+                                                         "mappingMode":  "defineBelow",
+                                                         "value":  {
+                                                                       "status":  "pending_owner",
+                                                                       "proof_file_id":  "={{ $(\u0027Pick Open Order\u0027).first().json.file_id }}"
+                                                                   },
+                                                         "schema":  [
+
+                                                                    ]
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Is Photo?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       1120,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "loose",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $(\u0027Pick Open Order\u0027).first().json.file_type }}",
+                                                                                   "rightValue":  "photo",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "Send Proof Photo to Owner",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       1344,
+                                       -192
+                                   ],
+                      "parameters":  {
+                                         "resource":  "message",
+                                         "operation":  "sendPhoto",
+                                         "chatId":  "YOUR_OWNER_TELEGRAM_CHAT_ID",
+                                         "binaryData":  false,
+                                         "file":  "={{ $(\u0027Pick Open Order\u0027).first().json.file_id }}",
+                                         "replyMarkup":  "inlineKeyboard",
+                                         "inlineKeyboard":  {
+                                                                "rows":  [
+                                                                             {
+                                                                                 "row":  {
+                                                                                             "buttons":  [
+                                                                                                             {
+                                                                                                                 "text":  "â\u0085 Confirm payment",
+                                                                                                                 "additionalFields":  {
+                                                                                                                                          "callback_data":  "={{ \u0027pay:confirm:\u0027 + $(\u0027Pick Open Order\u0027).first().json.order_id }}"
+                                                                                                                                      }
+                                                                                                             },
+                                                                                                             {
+                                                                                                                 "text":  "â Reject",
+                                                                                                                 "additionalFields":  {
+                                                                                                                                          "callback_data":  "={{ \u0027pay:reject:\u0027 + $(\u0027Pick Open Order\u0027).first().json.order_id }}"
+                                                                                                                                      }
+                                                                                                             }
+                                                                                                         ]
+                                                                                         }
+                                                                             }
+                                                                         ]
+                                                            },
+                                         "additionalFields":  {
+                                                                  "caption":  "={{ \u0027Payment proof for \u0027 + $(\u0027Pick Open Order\u0027).first().json.order_id + \u0027\\nCustomer: \u0027 + ($(\u0027Pick Open Order\u0027).first().json.customer_name || \u0027unknown\u0027) + \u0027\\n\u0027 + $(\u0027Pick Open Order\u0027).first().json.quantity + \u0027 x \u0027 + $(\u0027Pick Open Order\u0027).first().json.product_name + \u0027 = NGN \u0027 + Math.round($(\u0027Pick Open Order\u0027).first().json.total_amount).toLocaleString(\u0027en-NG\u0027) + \u0027\\nCheck your YOUR_BANK balance, then confirm or reject.\u0027 }}",
+                                                                  "appendAttribution":  false
+                                                              }
+                                     }
+                  },
+                  {
+                      "name":  "Send Proof Document to Owner",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       1344,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "resource":  "message",
+                                         "operation":  "sendDocument",
+                                         "chatId":  "YOUR_OWNER_TELEGRAM_CHAT_ID",
+                                         "binaryData":  false,
+                                         "document":  "={{ $(\u0027Pick Open Order\u0027).first().json.file_id }}",
+                                         "replyMarkup":  "inlineKeyboard",
+                                         "inlineKeyboard":  {
+                                                                "rows":  [
+                                                                             {
+                                                                                 "row":  {
+                                                                                             "buttons":  [
+                                                                                                             {
+                                                                                                                 "text":  "â\u0085 Confirm payment",
+                                                                                                                 "additionalFields":  {
+                                                                                                                                          "callback_data":  "={{ \u0027pay:confirm:\u0027 + $(\u0027Pick Open Order\u0027).first().json.order_id }}"
+                                                                                                                                      }
+                                                                                                             },
+                                                                                                             {
+                                                                                                                 "text":  "â Reject",
+                                                                                                                 "additionalFields":  {
+                                                                                                                                          "callback_data":  "={{ \u0027pay:reject:\u0027 + $(\u0027Pick Open Order\u0027).first().json.order_id }}"
+                                                                                                                                      }
+                                                                                                             }
+                                                                                                         ]
+                                                                                         }
+                                                                             }
+                                                                         ]
+                                                            },
+                                         "additionalFields":  {
+                                                                  "caption":  "={{ \u0027Payment proof for \u0027 + $(\u0027Pick Open Order\u0027).first().json.order_id + \u0027\\nCustomer: \u0027 + ($(\u0027Pick Open Order\u0027).first().json.customer_name || \u0027unknown\u0027) + \u0027\\n\u0027 + $(\u0027Pick Open Order\u0027).first().json.quantity + \u0027 x \u0027 + $(\u0027Pick Open Order\u0027).first().json.product_name + \u0027 = NGN \u0027 + Math.round($(\u0027Pick Open Order\u0027).first().json.total_amount).toLocaleString(\u0027en-NG\u0027) + \u0027\\nCheck your YOUR_BANK balance, then confirm or reject.\u0027 }}",
+                                                                  "appendAttribution":  false
+                                                              }
+                                     }
+                  },
+                  {
+                      "name":  "Tell Customer Proof Received",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       1568,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "resource":  "message",
+                                         "operation":  "sendMessage",
+                                         "chatId":  "={{ $(\u0027Pick Open Order\u0027).first().json.customer_chat_id }}",
+                                         "text":  "Thank you! I have sent your payment proof to the owner for confirmation. I will message you as soon as it is confirmed.",
+                                         "additionalFields":  {
+                                                                  "appendAttribution":  false
+                                                              }
+                                     }
+                  },
+                  {
+                      "name":  "Tell Customer No Open Order",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       896,
+                                       128
+                                   ],
+                      "parameters":  {
+                                         "resource":  "message",
+                                         "operation":  "sendMessage",
+                                         "chatId":  "={{ $(\u0027Proof Input\u0027).first().json.customer_chat_id }}",
+                                         "text":  "I received your image, but I do not see an order waiting for payment. Please tell me what you would like to buy first, and I will give you the total and payment details.",
+                                         "additionalFields":  {
+                                                                  "appendAttribution":  false
+                                                              }
+                                     }
+                  }
+              ],
+    "connections":  {
+                        "Proof Input":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "Get Orders",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "Get Orders":  {
+                                           "main":  [
+                                                        [
+                                                            {
+                                                                "node":  "Pick Open Order",
+                                                                "type":  "main",
+                                                                "index":  0
+                                                            }
+                                                        ]
+                                                    ]
+                                       },
+                        "Pick Open Order":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "Order Found?",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "Order Found?":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Mark Pending Owner",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ],
+                                                          [
+                                                              {
+                                                                  "node":  "Tell Customer No Open Order",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Mark Pending Owner":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "Is Photo?",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               },
+                        "Is Photo?":  {
+                                          "main":  [
+                                                       [
+                                                           {
+                                                               "node":  "Send Proof Photo to Owner",
+                                                               "type":  "main",
+                                                               "index":  0
+                                                           }
+                                                       ],
+                                                       [
+                                                           {
+                                                               "node":  "Send Proof Document to Owner",
+                                                               "type":  "main",
+                                                               "index":  0
+                                                           }
+                                                       ]
+                                                   ]
+                                      },
+                        "Send Proof Photo to Owner":  {
+                                                          "main":  [
+                                                                       [
+                                                                           {
+                                                                               "node":  "Tell Customer Proof Received",
+                                                                               "type":  "main",
+                                                                               "index":  0
+                                                                           }
+                                                                       ]
+                                                                   ]
+                                                      },
+                        "Send Proof Document to Owner":  {
+                                                             "main":  [
+                                                                          [
+                                                                              {
+                                                                                  "node":  "Tell Customer Proof Received",
+                                                                                  "type":  "main",
+                                                                                  "index":  0
+                                                                              }
+                                                                          ]
+                                                                      ]
+                                                         }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "timezone":  null
+                 }
+}

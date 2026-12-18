@@ -1,0 +1,680 @@
+{
+    "name":  "Oja Flow - Payment Decision",
+    "nodes":  [
+                  {
+                      "name":  "Decision Input",
+                      "type":  "n8n-nodes-base.executeWorkflowTrigger",
+                      "typeVersion":  1.3,
+                      "position":  [
+                                       0,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "inputSource":  "workflowInputs",
+                                         "workflowInputs":  {
+                                                                "values":  [
+                                                                               {
+                                                                                   "name":  "callback_query_id",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "from_id",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "data",
+                                                                                   "type":  "string"
+                                                                               }
+                                                                           ]
+                                                            }
+                                     }
+                  },
+                  {
+                      "name":  "Parse Decision",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       224,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "language":  "javaScript",
+                                         "jsCode":  "const OWNER = \u0027YOUR_OWNER_TELEGRAM_CHAT_ID\u0027;\nconst inp = $(\u0027Decision Input\u0027).first().json;\nconst m = /^pay:(confirm|reject):(.+)$/.exec(String(inp.data || \u0027\u0027));\nif (!m) return [{ json: { allowed: false, msg: \u0027Unknown button.\u0027 } }];\nif (String(inp.from_id) !== OWNER) return [{ json: { allowed: false, msg: \u0027Only the owner can confirm payments.\u0027 } }];\nreturn [{ json: { allowed: true, action: m[1], order_id: m[2] } }];"
+                                     }
+                  },
+                  {
+                      "name":  "Is Owner Decision?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       448,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $json.allowed }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "Answer Not Allowed",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       672,
+                                       192
+                                   ],
+                      "parameters":  {
+                                         "resource":  "callback",
+                                         "operation":  "answerQuery",
+                                         "queryId":  "={{ $(\u0027Decision Input\u0027).first().json.callback_query_id }}",
+                                         "additionalFields":  {
+                                                                  "text":  "={{ $(\u0027Parse Decision\u0027).first().json.msg }}",
+                                                                  "showAlert":  true
+                                                              }
+                                     }
+                  },
+                  {
+                      "name":  "Get Order",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       672,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "Z4tacWC3ZuEkRty5"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "order_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $(\u0027Parse Decision\u0027).first().json.order_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "returnAll":  true
+                                     }
+                  },
+                  {
+                      "name":  "Check Order",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       896,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "language":  "javaScript",
+                                         "jsCode":  "const p = $(\u0027Parse Decision\u0027).first().json;\nconst o = $input.all().map(i =\u003e i.json).find(r =\u003e r.order_id === p.order_id);\nif (!o) return [{ json: { ok: false, msg: \u0027Order not found.\u0027 } }];\nif (o.status !== \u0027pending_owner\u0027) return [{ json: { ok: false, msg: \u0027This order was already handled (status: \u0027 + o.status + \u0027).\u0027 } }];\nreturn [{ json: { ok: true, action: p.action, order: o } }];"
+                                     }
+                  },
+                  {
+                      "name":  "Order Pending?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       1120,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $json.ok }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "Answer Already Handled",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       1344,
+                                       96
+                                   ],
+                      "parameters":  {
+                                         "resource":  "callback",
+                                         "operation":  "answerQuery",
+                                         "queryId":  "={{ $(\u0027Decision Input\u0027).first().json.callback_query_id }}",
+                                         "additionalFields":  {
+                                                                  "text":  "={{ $(\u0027Check Order\u0027).first().json.msg }}",
+                                                                  "showAlert":  true
+                                                              }
+                                     }
+                  },
+                  {
+                      "name":  "Is Confirm?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       1344,
+                                       -192
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $json.action === \u0027confirm\u0027 }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "Record Sale",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.4,
+                      "position":  [
+                                       1568,
+                                       -288
+                                   ],
+                      "parameters":  {
+                                         "source":  "database",
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "KlCLNtrSipIwphHq"
+                                                        },
+                                         "mode":  "once",
+                                         "workflowInputs":  {
+                                                                "mappingMode":  "defineBelow",
+                                                                "value":  {
+                                                                              "chat_id":  "={{ $(\u0027Check Order\u0027).first().json.order.trader_id }}",
+                                                                              "product_name":  "={{ $(\u0027Check Order\u0027).first().json.order.product_name }}",
+                                                                              "quantity":  "={{ $(\u0027Check Order\u0027).first().json.order.quantity }}",
+                                                                              "unit_price":  "={{ $(\u0027Check Order\u0027).first().json.order.unit_price }}",
+                                                                              "customer_name":  "={{ $(\u0027Check Order\u0027).first().json.order.customer_name }}",
+                                                                              "customer_chat_id":  "={{ $(\u0027Check Order\u0027).first().json.order.customer_chat_id }}"
+                                                                          },
+                                                                "schema":  [
+                                                                               {
+                                                                                   "id":  "chat_id",
+                                                                                   "displayName":  "chat_id",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               },
+                                                                               {
+                                                                                   "id":  "product_name",
+                                                                                   "displayName":  "product_name",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               },
+                                                                               {
+                                                                                   "id":  "quantity",
+                                                                                   "displayName":  "quantity",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "number",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               },
+                                                                               {
+                                                                                   "id":  "unit_price",
+                                                                                   "displayName":  "unit_price",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "number",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               },
+                                                                               {
+                                                                                   "id":  "customer_name",
+                                                                                   "displayName":  "customer_name",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               },
+                                                                               {
+                                                                                   "id":  "customer_chat_id",
+                                                                                   "displayName":  "customer_chat_id",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               }
+                                                                           ],
+                                                                "matchingColumns":  [
+
+                                                                                    ]
+                                                            }
+                                     }
+                  },
+                  {
+                      "name":  "Sale Recorded?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       1792,
+                                       -288
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $json.ok === true }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "Mark Paid",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       2016,
+                                       -384
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "update",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "Z4tacWC3ZuEkRty5"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "order_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $(\u0027Check Order\u0027).first().json.order.order_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "columns":  {
+                                                         "mappingMode":  "defineBelow",
+                                                         "value":  {
+                                                                       "status":  "paid"
+                                                                   },
+                                                         "schema":  [
+
+                                                                    ]
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Tell Customer Confirmed",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       2240,
+                                       -384
+                                   ],
+                      "parameters":  {
+                                         "resource":  "message",
+                                         "operation":  "sendMessage",
+                                         "chatId":  "={{ $(\u0027Check Order\u0027).first().json.order.customer_chat_id }}",
+                                         "text":  "={{ \u0027Your payment for order \u0027 + $(\u0027Check Order\u0027).first().json.order.order_id + \u0027 (\u0027 + $(\u0027Check Order\u0027).first().json.order.quantity + \u0027 x \u0027 + $(\u0027Check Order\u0027).first().json.order.product_name + \u0027) has been confirmed. Thank you for your purchase!\u0027 }}",
+                                         "additionalFields":  {
+                                                                  "appendAttribution":  false
+                                                              }
+                                     }
+                  },
+                  {
+                      "name":  "Answer Confirmed",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       2464,
+                                       -384
+                                   ],
+                      "parameters":  {
+                                         "resource":  "callback",
+                                         "operation":  "answerQuery",
+                                         "queryId":  "={{ $(\u0027Decision Input\u0027).first().json.callback_query_id }}",
+                                         "additionalFields":  {
+                                                                  "text":  "Payment confirmed and sale recorded.",
+                                                                  "showAlert":  false
+                                                              }
+                                     }
+                  },
+                  {
+                      "name":  "Answer Sale Failed",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       2016,
+                                       -192
+                                   ],
+                      "parameters":  {
+                                         "resource":  "callback",
+                                         "operation":  "answerQuery",
+                                         "queryId":  "={{ $(\u0027Decision Input\u0027).first().json.callback_query_id }}",
+                                         "additionalFields":  {
+                                                                  "text":  "={{ \u0027Could not record the sale: \u0027 + ($json.error || \u0027unknown error\u0027) + \u0027. The order is still pending.\u0027 }}",
+                                                                  "showAlert":  true
+                                                              }
+                                     }
+                  },
+                  {
+                      "name":  "Back to Awaiting Proof",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1568,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "update",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "Z4tacWC3ZuEkRty5"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "order_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $(\u0027Check Order\u0027).first().json.order.order_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "columns":  {
+                                                         "mappingMode":  "defineBelow",
+                                                         "value":  {
+                                                                       "status":  "awaiting_proof",
+                                                                       "proof_file_id":  ""
+                                                                   },
+                                                         "schema":  [
+
+                                                                    ]
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Tell Customer Rejected",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       1792,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "resource":  "message",
+                                         "operation":  "sendMessage",
+                                         "chatId":  "={{ $(\u0027Check Order\u0027).first().json.order.customer_chat_id }}",
+                                         "text":  "={{ \u0027The owner could not verify your payment for order \u0027 + $(\u0027Check Order\u0027).first().json.order.order_id + \u0027. Please check and send a clear proof of payment again, or contact the shop.\u0027 }}",
+                                         "additionalFields":  {
+                                                                  "appendAttribution":  false
+                                                              }
+                                     }
+                  },
+                  {
+                      "name":  "Answer Rejected",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       2016,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "resource":  "callback",
+                                         "operation":  "answerQuery",
+                                         "queryId":  "={{ $(\u0027Decision Input\u0027).first().json.callback_query_id }}",
+                                         "additionalFields":  {
+                                                                  "text":  "Payment rejected. The customer was asked to resend proof.",
+                                                                  "showAlert":  false
+                                                              }
+                                     }
+                  }
+              ],
+    "connections":  {
+                        "Decision Input":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Parse Decision",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Parse Decision":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Is Owner Decision?",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Is Owner Decision?":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "Get Order",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ],
+                                                                [
+                                                                    {
+                                                                        "node":  "Answer Not Allowed",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               },
+                        "Get Order":  {
+                                          "main":  [
+                                                       [
+                                                           {
+                                                               "node":  "Check Order",
+                                                               "type":  "main",
+                                                               "index":  0
+                                                           }
+                                                       ]
+                                                   ]
+                                      },
+                        "Check Order":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "Order Pending?",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "Order Pending?":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Is Confirm?",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ],
+                                                            [
+                                                                {
+                                                                    "node":  "Answer Already Handled",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Is Confirm?":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "Record Sale",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ],
+                                                         [
+                                                             {
+                                                                 "node":  "Back to Awaiting Proof",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "Record Sale":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "Sale Recorded?",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "Sale Recorded?":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Mark Paid",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ],
+                                                            [
+                                                                {
+                                                                    "node":  "Answer Sale Failed",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Mark Paid":  {
+                                          "main":  [
+                                                       [
+                                                           {
+                                                               "node":  "Tell Customer Confirmed",
+                                                               "type":  "main",
+                                                               "index":  0
+                                                           }
+                                                       ]
+                                                   ]
+                                      },
+                        "Tell Customer Confirmed":  {
+                                                        "main":  [
+                                                                     [
+                                                                         {
+                                                                             "node":  "Answer Confirmed",
+                                                                             "type":  "main",
+                                                                             "index":  0
+                                                                         }
+                                                                     ]
+                                                                 ]
+                                                    },
+                        "Back to Awaiting Proof":  {
+                                                       "main":  [
+                                                                    [
+                                                                        {
+                                                                            "node":  "Tell Customer Rejected",
+                                                                            "type":  "main",
+                                                                            "index":  0
+                                                                        }
+                                                                    ]
+                                                                ]
+                                                   },
+                        "Tell Customer Rejected":  {
+                                                       "main":  [
+                                                                    [
+                                                                        {
+                                                                            "node":  "Answer Rejected",
+                                                                            "type":  "main",
+                                                                            "index":  0
+                                                                        }
+                                                                    ]
+                                                                ]
+                                                   }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "timezone":  null
+                 }
+}

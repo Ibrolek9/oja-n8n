@@ -1,0 +1,247 @@
+{
+    "name":  "Oja Tool - Create Order",
+    "nodes":  [
+                  {
+                      "name":  "Order Input",
+                      "type":  "n8n-nodes-base.executeWorkflowTrigger",
+                      "typeVersion":  1.3,
+                      "position":  [
+                                       0,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "inputSource":  "workflowInputs",
+                                         "workflowInputs":  {
+                                                                "values":  [
+                                                                               {
+                                                                                   "name":  "customer_chat_id",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "customer_name",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "product_name",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "quantity",
+                                                                                   "type":  "number"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "unit_price",
+                                                                                   "type":  "number"
+                                                                               }
+                                                                           ]
+                                                            }
+                                     }
+                  },
+                  {
+                      "name":  "Get Products",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       224,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "atftBwGTIrDHRc5I"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "trader_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "YOUR_OWNER_TELEGRAM_CHAT_ID"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "returnAll":  true
+                                     }
+                  },
+                  {
+                      "name":  "Build Order",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       448,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "language":  "javaScript",
+                                         "jsCode":  "const OWNER = \u0027YOUR_OWNER_TELEGRAM_CHAT_ID\u0027;\nconst inp = $(\u0027Order Input\u0027).first().json;\nconst rows = $input.all().map(i =\u003e i.json).filter(r =\u003e r \u0026\u0026 r.product_id);\nconst fail = (msg, extra) =\u003e [{ json: Object.assign({ ok: false, error: msg }, extra || {}) }];\nconst cust = String(inp.customer_chat_id || \u0027\u0027).trim();\nif (!/^\\d+$/.test(cust)) return fail(\u0027Missing or invalid customer chat id.\u0027);\nconst qty = Number(inp.quantity);\nif (!Number.isFinite(qty) || qty \u003c= 0) return fail(\u0027Quantity must be a number greater than zero.\u0027);\nconst name = String(inp.product_name || \u0027\u0027).trim().toLowerCase();\nif (!name) return fail(\u0027Missing product name.\u0027);\nlet p = rows.find(r =\u003e String(r.product_name).toLowerCase() === name);\nif (!p) { const m = rows.filter(r =\u003e { const n = String(r.product_name).toLowerCase(); return n.includes(name) || name.includes(n); }); if (m.length === 1) p = m[0]; }\nif (!p) return fail(\u0027Product not found in the shop inventory.\u0027, { available_products: rows.map(r =\u003e r.product_name) });\nlet price = Number(inp.unit_price);\nif (!Number.isFinite(price) || price \u003c= 0) {\n  if (Number(p.selling_price) \u003e 0) price = Number(p.selling_price);\n  else return fail(\u0027Selling price is not set for this product.\u0027);\n}\nconst stock = Number(p.current_stock) || 0;\nif (qty \u003e stock) return fail(\u0027Not enough stock: only \u0027 + stock + \u0027 \u0027 + p.unit + \u0027 of \u0027 + p.product_name + \u0027 left.\u0027, { current_stock: stock });\nconst total = qty * price;\nconst orderId = \u0027ORD-\u0027 + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 100);\nconst money = v =\u003e \u0027NGN \u0027 + Math.round(v).toLocaleString(\u0027en-NG\u0027);\nconst payment = \u0027Bank: YOUR_BANK\\nAccount number: YOUR_ACCOUNT_NUMBER\\nAccount name: YOUR_ACCOUNT_NAME\u0027;\nreturn [{ json: {\n  ok: true,\n  order_id: orderId,\n  trader_id: OWNER,\n  customer_chat_id: cust,\n  customer_name: String(inp.customer_name || \u0027\u0027).trim(),\n  product_id: p.product_id,\n  product_name: p.product_name,\n  unit: p.unit,\n  quantity: qty,\n  unit_price: price,\n  total_amount: total,\n  status: \u0027awaiting_proof\u0027,\n  proof_file_id: \u0027\u0027,\n  created_at: new Date().toISOString(),\n  payment_text: \u0027Order \u0027 + orderId + \u0027: \u0027 + qty + \u0027 \u0027 + p.unit + \u0027 of \u0027 + p.product_name + \u0027 at \u0027 + money(price) + \u0027 each. Total to pay: \u0027 + money(total) + \u0027.\\n\\nPay to:\\n\u0027 + payment + \u0027\\n\\nAfter paying, please send a screenshot or photo of your payment proof here so the owner can confirm it.\u0027\n} }];"
+                                     }
+                  },
+                  {
+                      "name":  "Order Valid?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       672,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $json.ok }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "Save Order",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       896,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "insert",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "Z4tacWC3ZuEkRty5"
+                                                         },
+                                         "columns":  {
+                                                         "mappingMode":  "defineBelow",
+                                                         "value":  {
+                                                                       "order_id":  "={{ $json.order_id }}",
+                                                                       "trader_id":  "={{ $json.trader_id }}",
+                                                                       "customer_chat_id":  "={{ $json.customer_chat_id }}",
+                                                                       "customer_name":  "={{ $json.customer_name }}",
+                                                                       "product_id":  "={{ $json.product_id }}",
+                                                                       "product_name":  "={{ $json.product_name }}",
+                                                                       "quantity":  "={{ $json.quantity }}",
+                                                                       "unit_price":  "={{ $json.unit_price }}",
+                                                                       "total_amount":  "={{ $json.total_amount }}",
+                                                                       "status":  "={{ $json.status }}",
+                                                                       "proof_file_id":  "",
+                                                                       "created_at":  "={{ $json.created_at }}"
+                                                                   },
+                                                         "schema":  [
+
+                                                                    ]
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Return Order Result",
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.5,
+                      "position":  [
+                                       1120,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "mode":  "raw",
+                                         "jsonOutput":  "={{ JSON.stringify($(\u0027Build Order\u0027).first().json) }}"
+                                     }
+                  },
+                  {
+                      "name":  "Return Order Error",
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.5,
+                      "position":  [
+                                       896,
+                                       96
+                                   ],
+                      "parameters":  {
+                                         "mode":  "raw",
+                                         "jsonOutput":  "={{ JSON.stringify($json) }}"
+                                     }
+                  }
+              ],
+    "connections":  {
+                        "Order Input":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "Get Products",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "Get Products":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Build Order",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Build Order":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "Order Valid?",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "Order Valid?":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Save Order",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ],
+                                                          [
+                                                              {
+                                                                  "node":  "Return Order Error",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Save Order":  {
+                                           "main":  [
+                                                        [
+                                                            {
+                                                                "node":  "Return Order Result",
+                                                                "type":  "main",
+                                                                "index":  0
+                                                            }
+                                                        ]
+                                                    ]
+                                       }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "timezone":  null
+                 }
+}

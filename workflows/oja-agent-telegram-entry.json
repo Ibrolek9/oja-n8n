@@ -11,7 +11,8 @@
                                    ],
                       "parameters":  {
                                          "updates":  [
-                                                         "message"
+                                                         "message",
+                                                         "callback_query"
                                                      ],
                                          "additionalFields":  {
 
@@ -23,8 +24,8 @@
                       "type":  "n8n-nodes-base.if",
                       "typeVersion":  2.4,
                       "position":  [
-                                       224,
-                                       80
+                                       720,
+                                       160
                                    ],
                       "parameters":  {
                                          "conditions":  {
@@ -183,20 +184,201 @@
                                                                   "appendAttribution":  false
                                                               }
                                      }
+                  },
+                  {
+                      "name":  "Is Button Tap?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       224,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "loose",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $json.callback_query ? \u0027yes\u0027 : \u0027no\u0027 }}",
+                                                                                   "rightValue":  "yes",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Run Payment Decision",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.4,
+                      "position":  [
+                                       496,
+                                       -224
+                                   ],
+                      "parameters":  {
+                                         "source":  "database",
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "qRVaOiMR8rkuDrFN"
+                                                        },
+                                         "mode":  "once",
+                                         "workflowInputs":  {
+                                                                "mappingMode":  "defineBelow",
+                                                                "value":  {
+                                                                              "callback_query_id":  "={{ $json.callback_query.id }}",
+                                                                              "from_id":  "={{ String($json.callback_query.from.id) }}",
+                                                                              "data":  "={{ $json.callback_query.data }}"
+                                                                          },
+                                                                "schema":  [
+                                                                               {
+                                                                                   "id":  "callback_query_id",
+                                                                                   "displayName":  "callback_query_id",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               },
+                                                                               {
+                                                                                   "id":  "from_id",
+                                                                                   "displayName":  "from_id",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               },
+                                                                               {
+                                                                                   "id":  "data",
+                                                                                   "displayName":  "data",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               }
+                                                                           ],
+                                                                "matchingColumns":  [
+
+                                                                                    ]
+                                                            }
+                                     }
+                  },
+                  {
+                      "name":  "Is Payment Proof?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       496,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "loose",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ ($json.message.photo || $json.message.document) \u0026\u0026 String($json.message.chat.id) !== \u0027YOUR_OWNER_TELEGRAM_CHAT_ID\u0027 ? \u0027yes\u0027 : \u0027no\u0027 }}",
+                                                                                   "rightValue":  "yes",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Run Submit Proof",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.4,
+                      "position":  [
+                                       720,
+                                       -96
+                                   ],
+                      "parameters":  {
+                                         "source":  "database",
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "yESeOHTRVmYLN9LT"
+                                                        },
+                                         "mode":  "once",
+                                         "workflowInputs":  {
+                                                                "mappingMode":  "defineBelow",
+                                                                "value":  {
+                                                                              "customer_chat_id":  "={{ String($json.message.chat.id) }}",
+                                                                              "customer_name":  "={{ $json.message.from.first_name || \u0027\u0027 }}",
+                                                                              "file_id":  "={{ $json.message.photo ? $json.message.photo[$json.message.photo.length - 1].file_id : $json.message.document.file_id }}",
+                                                                              "file_type":  "={{ $json.message.photo ? \u0027photo\u0027 : \u0027document\u0027 }}"
+                                                                          },
+                                                                "schema":  [
+                                                                               {
+                                                                                   "id":  "customer_chat_id",
+                                                                                   "displayName":  "customer_chat_id",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               },
+                                                                               {
+                                                                                   "id":  "customer_name",
+                                                                                   "displayName":  "customer_name",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               },
+                                                                               {
+                                                                                   "id":  "file_id",
+                                                                                   "displayName":  "file_id",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               },
+                                                                               {
+                                                                                   "id":  "file_type",
+                                                                                   "displayName":  "file_type",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               }
+                                                                           ],
+                                                                "matchingColumns":  [
+
+                                                                                    ]
+                                                            }
+                                     }
                   }
               ],
     "connections":  {
-                        "Telegram Message Received":  {
-                                                          "main":  [
-                                                                       [
-                                                                           {
-                                                                               "node":  "Is Voice Note?",
-                                                                               "type":  "main",
-                                                                               "index":  0
-                                                                           }
-                                                                       ]
-                                                                   ]
-                                                      },
                         "Is Voice Note?":  {
                                                "main":  [
                                                             [
@@ -265,7 +447,54 @@
                                                                }
                                                            ]
                                                        ]
-                                          }
+                                          },
+                        "Telegram Message Received":  {
+                                                          "main":  [
+                                                                       [
+                                                                           {
+                                                                               "node":  "Is Button Tap?",
+                                                                               "type":  "main",
+                                                                               "index":  0
+                                                                           }
+                                                                       ]
+                                                                   ]
+                                                      },
+                        "Is Button Tap?":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Run Payment Decision",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ],
+                                                            [
+                                                                {
+                                                                    "node":  "Is Payment Proof?",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Is Payment Proof?":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Run Submit Proof",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ],
+                                                               [
+                                                                   {
+                                                                       "node":  "Is Voice Note?",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              }
                     },
     "settings":  {
                      "executionOrder":  "v1",
