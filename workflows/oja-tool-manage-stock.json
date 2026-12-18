@@ -182,7 +182,8 @@
                                                                        "selling_price":  "={{ $(\u0027Validate Stock Change\u0027).item.json.selling_price }}",
                                                                        "low_stock_threshold":  "={{ $(\u0027Validate Stock Change\u0027).item.json.low_stock_threshold }}",
                                                                        "low_stock_alerted":  "={{ $(\u0027Validate Stock Change\u0027).item.json.alerted_flag }}",
-                                                                       "is_demo":  false
+                                                                       "is_demo":  false,
+                                                                       "price_updated_at":  "={{ $(\u0027Check Price Margin\u0027).first().json.price_updated_at }}"
                                                                    },
                                                          "schema":  [
                                                                         {
@@ -274,6 +275,15 @@
                                                                             "display":  true,
                                                                             "type":  "boolean",
                                                                             "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "price_updated_at",
+                                                                            "displayName":  "price_updated_at",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "date",
+                                                                            "canBeUsedToMatch":  true
                                                                         }
                                                                     ]
                                                      }
@@ -284,12 +294,12 @@
                       "type":  "n8n-nodes-base.set",
                       "typeVersion":  3.5,
                       "position":  [
-                                       1792,
+                                       2240,
                                        176
                                    ],
                       "parameters":  {
                                          "mode":  "raw",
-                                         "jsonOutput":  "={{ JSON.stringify($(\u0027Validate Stock Change\u0027).first().json) }}"
+                                         "jsonOutput":  "={{ JSON.stringify($(\u0027Check Price Margin\u0027).first().json) }}"
                                      },
                       "executeOnce":  true
                   },
@@ -331,7 +341,8 @@
                                                                        "purchase_cost":  "={{ $json.purchase_cost }}",
                                                                        "selling_price":  "={{ $json.selling_price }}",
                                                                        "low_stock_threshold":  "={{ $json.low_stock_threshold }}",
-                                                                       "low_stock_alerted":  "={{ $json.alerted_flag }}"
+                                                                       "low_stock_alerted":  "={{ $json.alerted_flag }}",
+                                                                       "price_updated_at":  "={{ $(\u0027Check Price Margin\u0027).first().json.price_updated_at }}"
                                                                    },
                                                          "schema":  [
                                                                         {
@@ -377,6 +388,15 @@
                                                                             "defaultMatch":  false,
                                                                             "display":  true,
                                                                             "type":  "boolean",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "price_updated_at",
+                                                                            "displayName":  "price_updated_at",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "date",
                                                                             "canBeUsedToMatch":  true
                                                                         }
                                                                     ],
@@ -584,6 +604,70 @@
                                          "mode":  "raw",
                                          "jsonOutput":  "={{ JSON.stringify($json) }}"
                                      }
+                  },
+                  {
+                      "name":  "Check Price Margin",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       560,
+                                       272
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "language":  "javaScript",
+                                         "jsCode":  "const MIN_MARGIN = 0.05;\nconst o = $input.first().json;\nif (!o.ok) return [{ json: o }];\nconst rows = $(\u0027Get Trader Products\u0027).all().map(i =\u003e i.json);\nconst old = rows.find(r =\u003e r.product_id === o.product_id) || null;\nconst n = v =\u003e Number(v) || 0;\nconst money = v =\u003e \u0027NGN \u0027 + Math.round(v).toLocaleString(\u0027en-NG\u0027);\nconst cost = n(o.purchase_cost), sell = n(o.selling_price);\nconst changed = !old || n(old.purchase_cost) !== cost || n(old.selling_price) !== sell;\nlet warning = null;\nif (changed \u0026\u0026 [\u0027add_product\u0027, \u0027update_prices\u0027, \u0027restock\u0027].indexOf(o.mode) \u003e= 0 \u0026\u0026 cost \u003e 0 \u0026\u0026 sell \u003e 0) {\n  if (sell \u003c cost) warning = \u0027Price warning: \u0027 + o.product_name + \u0027 sells at \u0027 + money(sell) + \u0027 but costs \u0027 + money(cost) + \u0027. You would lose \u0027 + money(cost - sell) + \u0027 on every \u0027 + (o.unit || \u0027unit\u0027) + \u0027. Please check the price.\u0027;\n  else if ((sell - cost) / sell \u003c MIN_MARGIN) warning = \u0027Price warning: \u0027 + o.product_name + \u0027 sells at \u0027 + money(sell) + \u0027 and costs \u0027 + money(cost) + \u0027, a margin of only \u0027 + Math.round(((sell - cost) / sell) * 1000) / 10 + \u0027%. Please check the price.\u0027;\n}\nconst priceUpdatedAt = changed ? new Date().toISOString() : ((old \u0026\u0026 (old.price_updated_at || old.createdAt)) || null);\nreturn [{ json: Object.assign({}, o, { price_warning: warning, price_updated_at: priceUpdatedAt }) }];"
+                                     }
+                  },
+                  {
+                      "name":  "Price Warning?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       1792,
+                                       64
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ !!$(\u0027Check Price Margin\u0027).first().json.price_warning }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "Send Price Warning",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       2016,
+                                       -32
+                                   ],
+                      "parameters":  {
+                                         "resource":  "message",
+                                         "operation":  "sendMessage",
+                                         "chatId":  "={{ $(\u0027Check Price Margin\u0027).first().json.chat_id }}",
+                                         "text":  "={{ $(\u0027Check Price Margin\u0027).first().json.price_warning }}",
+                                         "additionalFields":  {
+                                                                  "appendAttribution":  false
+                                                              }
+                                     },
+                      "onError":  "continueRegularOutput"
                   }
               ],
     "connections":  {
@@ -609,17 +693,6 @@
                                                                  ]
                                                              ]
                                                 },
-                        "Validate Stock Change":  {
-                                                      "main":  [
-                                                                   [
-                                                                       {
-                                                                           "node":  "Change Valid?",
-                                                                           "type":  "main",
-                                                                           "index":  0
-                                                                       }
-                                                                   ]
-                                                               ]
-                                                  },
                         "Change Valid?":  {
                                               "main":  [
                                                            [
@@ -656,17 +729,6 @@
                                                           ]
                                                       ]
                                          },
-                        "Create Product":  {
-                                               "main":  [
-                                                            [
-                                                                {
-                                                                    "node":  "Return Stock Result",
-                                                                    "type":  "main",
-                                                                    "index":  0
-                                                                }
-                                                            ]
-                                                        ]
-                                           },
                         "Update Product":  {
                                                "main":  [
                                                             [
@@ -689,24 +751,86 @@
                                                               ],
                                                               [
                                                                   {
-                                                                      "node":  "Return Stock Result",
+                                                                      "node":  "Price Warning?",
                                                                       "type":  "main",
                                                                       "index":  0
                                                                   }
                                                               ]
                                                           ]
                                              },
+                        "Validate Stock Change":  {
+                                                      "main":  [
+                                                                   [
+                                                                       {
+                                                                           "node":  "Check Price Margin",
+                                                                           "type":  "main",
+                                                                           "index":  0
+                                                                       }
+                                                                   ]
+                                                               ]
+                                                  },
+                        "Check Price Margin":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "Change Valid?",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               },
+                        "Create Product":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Price Warning?",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
                         "Save Stock Transaction":  {
                                                        "main":  [
                                                                     [
                                                                         {
-                                                                            "node":  "Return Stock Result",
+                                                                            "node":  "Price Warning?",
                                                                             "type":  "main",
                                                                             "index":  0
                                                                         }
                                                                     ]
                                                                 ]
-                                                   }
+                                                   },
+                        "Price Warning?":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Send Price Warning",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ],
+                                                            [
+                                                                {
+                                                                    "node":  "Return Stock Result",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Send Price Warning":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "Return Stock Result",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               }
                     },
     "settings":  {
                      "executionOrder":  "v1",

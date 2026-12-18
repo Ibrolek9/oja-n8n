@@ -54,12 +54,18 @@ Customers pay by bank transfer and the owner verifies each payment by hand:
 
 Set your own bank details (`YOUR_BANK`, `YOUR_ACCOUNT_NUMBER`, `YOUR_ACCOUNT_NAME`) in the "Build Order" node of `oja-tool-create-order`.
 
+## Pricing safeguards
+
+- **Locked customer prices:** Create Order always uses the owner's listed selling price and ignores any price the agent passes in.
+- **Price guardrails:** Manage Stock sends the owner a warning when a new price is below cost or the margin is under 5% (`MIN_MARGIN` in the "Check Price Margin" node).
+- **Weekly price review:** `oja-agent-weekly-price-review` messages each trader every Monday at 08:00 (Lagos) listing prices not updated for 7+ days, using the `price_updated_at` column.
+
 ## Data tables
 
 Create these n8n data tables. The IDs in the exported JSON are from the original instance and must be re-selected after import.
 
 - **traders**: `trader_id`, `telegram_chat_id`, `business_name`, `preferred_language`, `registration_date`, `summary_hour`, `is_demo`
-- **products**: `trader_id`, `product_id`, `product_name`, `unit`, `current_stock`, `purchase_cost`, `selling_price`, `low_stock_threshold`, `low_stock_alerted`, `is_demo`
+- **products**: `trader_id`, `product_id`, `product_name`, `unit`, `current_stock`, `purchase_cost`, `selling_price`, `low_stock_threshold`, `low_stock_alerted`, `price_updated_at`, `is_demo`
 - **orders**: `order_id`, `trader_id`, `customer_chat_id`, `customer_name`, `product_id`, `product_name`, `quantity`, `unit_price`, `total_amount`, `status` (`awaiting_proof`, `pending_owner`, `paid`), `proof_file_id`, `created_at`
 - **transactions**: `transaction_id`, `trader_id`, `transaction_type`, `product_id`, `product_name`, `quantity`, `unit_price`, `total_amount`, `cogs`, `gross_profit`, `timestamp`, `is_demo`, `cost_known`, `customer_name`, `customer_chat_id`
 

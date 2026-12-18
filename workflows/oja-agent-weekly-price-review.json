@@ -1,0 +1,120 @@
+{
+    "name":  "Oja Agent - Weekly Price Review",
+    "nodes":  [
+                  {
+                      "name":  "Every Monday 8AM (Africa/Lagos)",
+                      "type":  "n8n-nodes-base.scheduleTrigger",
+                      "typeVersion":  1.4,
+                      "position":  [
+                                       0,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "rule":  {
+                                                      "interval":  [
+                                                                       {
+                                                                           "field":  "weeks",
+                                                                           "weeksInterval":  1,
+                                                                           "triggerAtDay":  [
+                                                                                                1
+                                                                                            ],
+                                                                           "triggerAtHour":  8,
+                                                                           "triggerAtMinute":  0
+                                                                       }
+                                                                   ]
+                                                  }
+                                     }
+                  },
+                  {
+                      "name":  "Get Products",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       224,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "atftBwGTIrDHRc5I"
+                                                         },
+                                         "returnAll":  true
+                                     }
+                  },
+                  {
+                      "name":  "Find Stale Prices",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       448,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "language":  "javaScript",
+                                         "jsCode":  "const STALE_DAYS = 7;\nconst now = Date.now();\nconst money = v =\u003e \u0027NGN \u0027 + Math.round(Number(v) || 0).toLocaleString(\u0027en-NG\u0027);\nconst byTrader = {};\nfor (const it of $input.all()) {\n  const p = it.json;\n  if (!p.product_id || !/^\\d+$/.test(String(p.trader_id || \u0027\u0027))) continue;\n  const since = new Date(p.price_updated_at || p.createdAt).getTime();\n  const days = Math.floor((now - since) / 86400000);\n  if (!(days \u003e= STALE_DAYS)) continue;\n  (byTrader[p.trader_id] = byTrader[p.trader_id] || []).push({ line: \u0027- \u0027 + p.product_name + \u0027: sells \u0027 + money(p.selling_price) + \u0027, cost \u0027 + money(p.purchase_cost) + \u0027 (last checked \u0027 + days + \u0027 days ago)\u0027, days });\n}\nreturn Object.keys(byTrader).map(t =\u003e ({ json: {\n  chat_id: t,\n  text: \u0027Weekly price check. These prices have not been updated for a week or more:\\n\u0027 + byTrader[t].sort((a, b) =\u003e b.days - a.days).map(x =\u003e x.line).join(\u0027\\n\u0027) + \u0027\\n\\nMarket prices move, so please compare them with your supplier. If a price has changed, tell me, for example: \"set rice selling price to 78000\".\u0027\n} }));"
+                                     }
+                  },
+                  {
+                      "name":  "Send Price Reminder",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       672,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "resource":  "message",
+                                         "operation":  "sendMessage",
+                                         "chatId":  "={{ $json.chat_id }}",
+                                         "text":  "={{ $json.text }}",
+                                         "additionalFields":  {
+                                                                  "appendAttribution":  false
+                                                              }
+                                     },
+                      "onError":  "continueRegularOutput"
+                  }
+              ],
+    "connections":  {
+                        "Every Monday 8AM (Africa/Lagos)":  {
+                                                                "main":  [
+                                                                             [
+                                                                                 {
+                                                                                     "node":  "Get Products",
+                                                                                     "type":  "main",
+                                                                                     "index":  0
+                                                                                 }
+                                                                             ]
+                                                                         ]
+                                                            },
+                        "Get Products":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Find Stale Prices",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Find Stale Prices":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Send Price Reminder",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "timezone":  "Africa/Lagos"
+                 }
+}
