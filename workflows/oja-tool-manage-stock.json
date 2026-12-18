@@ -1,0 +1,715 @@
+{
+    "name":  "Oja Tool - Manage Stock",
+    "nodes":  [
+                  {
+                      "name":  "Stock Input",
+                      "type":  "n8n-nodes-base.executeWorkflowTrigger",
+                      "typeVersion":  1.3,
+                      "position":  [
+                                       0,
+                                       272
+                                   ],
+                      "parameters":  {
+                                         "inputSource":  "workflowInputs",
+                                         "workflowInputs":  {
+                                                                "values":  [
+                                                                               {
+                                                                                   "name":  "chat_id",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "mode",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "product_name",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "quantity",
+                                                                                   "type":  "number"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "unit",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "purchase_cost",
+                                                                                   "type":  "number"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "selling_price",
+                                                                                   "type":  "number"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "low_stock_threshold",
+                                                                                   "type":  "number"
+                                                                               }
+                                                                           ]
+                                                            }
+                                     }
+                  },
+                  {
+                      "name":  "Get Trader Products",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       224,
+                                       272
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "atftBwGTIrDHRc5I"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "trader_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $(\u0027Stock Input\u0027).first().json.chat_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "returnAll":  true
+                                     },
+                      "alwaysOutputData":  true
+                  },
+                  {
+                      "name":  "Validate Stock Change",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       448,
+                                       272
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "language":  "javaScript",
+                                         "jsCode":  "const inp = $(\u0027Stock Input\u0027).first().json;\nconst chat = String(inp.chat_id || \u0027\u0027).trim();\nconst mode = String(inp.mode || \u0027\u0027).trim();\nconst rows = $input.all().map(i =\u003e i.json).filter(r =\u003e r \u0026\u0026 r.product_id);\nconst fail = (msg, extra) =\u003e [{ json: Object.assign({ ok: false, error: msg }, extra || {}) }];\nconst num = v =\u003e (v === null || v === undefined || v === \u0027\u0027) ? null : Number(v);\nif (!chat) return fail(\u0027Missing trader chat id.\u0027);\nif ([\u0027add_product\u0027, \u0027restock\u0027, \u0027set_stock\u0027, \u0027set_threshold\u0027, \u0027update_prices\u0027].indexOf(mode) \u003c 0) return fail(\u0027Unknown mode. Use add_product, restock, set_stock, set_threshold or update_prices.\u0027);\nconst name = String(inp.product_name || \u0027\u0027).trim();\nif (!name) return fail(\u0027Missing product name.\u0027);\nconst lname = name.toLowerCase();\nlet p = rows.find(r =\u003e String(r.product_name).toLowerCase() === lname);\nif (!p) { const m = rows.filter(r =\u003e { const n = String(r.product_name).toLowerCase(); return n.includes(lname) || lname.includes(n); }); if (m.length === 1) p = m[0]; }\nconst qty = num(inp.quantity), cost = num(inp.purchase_cost), sell = num(inp.selling_price), thr = num(inp.low_stock_threshold);\nconst bad = v =\u003e v !== null \u0026\u0026 (!Number.isFinite(v) || v \u003c 0);\nif (bad(qty) || bad(cost) || bad(sell) || bad(thr)) return fail(\u0027Numbers must be zero or more.\u0027);\nconst ts = new Date().toISOString();\nconst base = { ok: true, mode: mode, chat_id: chat, timestamp: ts, transaction_id: \u0027TX-\u0027 + Date.now() + \u0027-\u0027 + Math.floor(Math.random() * 1000) };\nif (mode === \u0027add_product\u0027) {\n  if (p) return fail(\u0027Product already exists: \u0027 + p.product_name + \u0027. Use restock or set_stock instead.\u0027);\n  const stock = qty === null ? 0 : qty;\n  const threshold = thr === null ? 5 : thr;\n  return [{ json: Object.assign(base, { action: \u0027insert_product\u0027, product_id: \u0027P-\u0027 + Date.now() + \u0027-\u0027 + Math.floor(Math.random() * 1000), product_name: name, unit: String(inp.unit || \u0027unit\u0027), new_stock: stock, old_stock: 0, purchase_cost: cost === null ? 0 : cost, selling_price: sell === null ? 0 : sell, low_stock_threshold: threshold, alerted_flag: stock \u003c= threshold, record_tx: stock \u003e 0, tx_type: \u0027opening_stock\u0027, tx_quantity: stock, tx_unit_price: cost === null ? 0 : cost, tx_total: cost === null ? 0 : stock * cost, cost_known: cost !== null \u0026\u0026 cost \u003e 0, cost_missing_note: (cost === null || cost \u003c= 0) ? \u0027Purchase cost not set, so gross profit cannot be calculated accurately for this product yet.\u0027 : null, is_demo: false }) }];\n}\nif (!p) return fail(\u0027Product not found in this trader inventory. Add it first.\u0027, { available_products: rows.map(r =\u003e r.product_name) });\nconst old = Number(p.current_stock) || 0;\nconst oldThr = (p.low_stock_threshold === null || p.low_stock_threshold === undefined) ? null : Number(p.low_stock_threshold);\nconst common = { action: \u0027update_product\u0027, product_id: p.product_id, product_name: p.product_name, unit: p.unit, old_stock: old, new_stock: old, purchase_cost: Number(p.purchase_cost) || 0, selling_price: Number(p.selling_price) || 0, low_stock_threshold: oldThr, record_tx: false, tx_type: \u0027\u0027, tx_quantity: 0, tx_unit_price: 0, tx_total: 0, cost_known: Number(p.purchase_cost) \u003e 0, is_demo: p.is_demo === true };\nconst out = Object.assign(base, common);\nif (mode === \u0027restock\u0027) {\n  if (qty === null || qty \u003c= 0) return fail(\u0027Restock quantity must be greater than zero.\u0027);\n  out.new_stock = old + qty;\n  if (cost !== null \u0026\u0026 cost \u003e 0) { out.purchase_cost = cost; out.cost_known = true; }\n  if (sell !== null \u0026\u0026 sell \u003e 0) out.selling_price = sell;\n  out.record_tx = true; out.tx_type = \u0027restock\u0027; out.tx_quantity = qty; out.tx_unit_price = out.purchase_cost; out.tx_total = qty * out.purchase_cost;\n} else if (mode === \u0027set_stock\u0027) {\n  if (qty === null) return fail(\u0027New stock quantity is required.\u0027);\n  out.new_stock = qty;\n  out.record_tx = true; out.tx_type = \u0027adjustment\u0027; out.tx_quantity = qty - old; out.tx_unit_price = 0; out.tx_total = 0;\n} else if (mode === \u0027set_threshold\u0027) {\n  if (thr === null) return fail(\u0027Low stock threshold is required.\u0027);\n  out.low_stock_threshold = thr;\n} else if (mode === \u0027update_prices\u0027) {\n  if (cost === null \u0026\u0026 sell === null) return fail(\u0027Give a purchase cost or selling price.\u0027);\n  if (cost !== null) { out.purchase_cost = cost; out.cost_known = cost \u003e 0; }\n  if (sell !== null) out.selling_price = sell;\n}\nconst t = out.low_stock_threshold;\nout.is_low_stock = t !== null \u0026\u0026 out.new_stock \u003c= t;\nout.alerted_flag = out.is_low_stock;\nout.send_low_stock_alert = out.is_low_stock \u0026\u0026 p.low_stock_alerted !== true;\nout.cost_missing_note = out.cost_known ? null : \u0027Purchase cost not set, so gross profit cannot be calculated accurately for this product yet.\u0027;\nreturn [{ json: out }];"
+                                     }
+                  },
+                  {
+                      "name":  "Change Valid?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       672,
+                                       272
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $json.ok }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "New Product?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       896,
+                                       176
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $json.action }}",
+                                                                                   "rightValue":  "insert_product",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "Create Product",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1568,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "insert",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "atftBwGTIrDHRc5I"
+                                                         },
+                                         "columns":  {
+                                                         "mappingMode":  "defineBelow",
+                                                         "value":  {
+                                                                       "trader_id":  "={{ $(\u0027Validate Stock Change\u0027).item.json.chat_id }}",
+                                                                       "product_id":  "={{ $(\u0027Validate Stock Change\u0027).item.json.product_id }}",
+                                                                       "product_name":  "={{ $(\u0027Validate Stock Change\u0027).item.json.product_name }}",
+                                                                       "unit":  "={{ $(\u0027Validate Stock Change\u0027).item.json.unit }}",
+                                                                       "current_stock":  "={{ $(\u0027Validate Stock Change\u0027).item.json.new_stock }}",
+                                                                       "purchase_cost":  "={{ $(\u0027Validate Stock Change\u0027).item.json.purchase_cost }}",
+                                                                       "selling_price":  "={{ $(\u0027Validate Stock Change\u0027).item.json.selling_price }}",
+                                                                       "low_stock_threshold":  "={{ $(\u0027Validate Stock Change\u0027).item.json.low_stock_threshold }}",
+                                                                       "low_stock_alerted":  "={{ $(\u0027Validate Stock Change\u0027).item.json.alerted_flag }}",
+                                                                       "is_demo":  false
+                                                                   },
+                                                         "schema":  [
+                                                                        {
+                                                                            "id":  "trader_id",
+                                                                            "displayName":  "trader_id",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "product_id",
+                                                                            "displayName":  "product_id",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "product_name",
+                                                                            "displayName":  "product_name",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "unit",
+                                                                            "displayName":  "unit",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "current_stock",
+                                                                            "displayName":  "current_stock",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "purchase_cost",
+                                                                            "displayName":  "purchase_cost",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "selling_price",
+                                                                            "displayName":  "selling_price",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "low_stock_threshold",
+                                                                            "displayName":  "low_stock_threshold",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "low_stock_alerted",
+                                                                            "displayName":  "low_stock_alerted",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "boolean",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "is_demo",
+                                                                            "displayName":  "is_demo",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "boolean",
+                                                                            "canBeUsedToMatch":  true
+                                                                        }
+                                                                    ]
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Return Stock Result",
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.5,
+                      "position":  [
+                                       1792,
+                                       176
+                                   ],
+                      "parameters":  {
+                                         "mode":  "raw",
+                                         "jsonOutput":  "={{ JSON.stringify($(\u0027Validate Stock Change\u0027).first().json) }}"
+                                     },
+                      "executeOnce":  true
+                  },
+                  {
+                      "name":  "Update Product",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1120,
+                                       272
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "update",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "atftBwGTIrDHRc5I"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "trader_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $json.chat_id }}"
+                                                                            },
+                                                                            {
+                                                                                "keyName":  "product_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $json.product_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "columns":  {
+                                                         "mappingMode":  "defineBelow",
+                                                         "value":  {
+                                                                       "current_stock":  "={{ $json.new_stock }}",
+                                                                       "purchase_cost":  "={{ $json.purchase_cost }}",
+                                                                       "selling_price":  "={{ $json.selling_price }}",
+                                                                       "low_stock_threshold":  "={{ $json.low_stock_threshold }}",
+                                                                       "low_stock_alerted":  "={{ $json.alerted_flag }}"
+                                                                   },
+                                                         "schema":  [
+                                                                        {
+                                                                            "id":  "current_stock",
+                                                                            "displayName":  "current_stock",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "purchase_cost",
+                                                                            "displayName":  "purchase_cost",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "selling_price",
+                                                                            "displayName":  "selling_price",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "low_stock_threshold",
+                                                                            "displayName":  "low_stock_threshold",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "low_stock_alerted",
+                                                                            "displayName":  "low_stock_alerted",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "boolean",
+                                                                            "canBeUsedToMatch":  true
+                                                                        }
+                                                                    ],
+                                                         "matchingColumns":  [
+
+                                                                             ]
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Log Transaction?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       1344,
+                                       272
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $(\u0027Validate Stock Change\u0027).item.json.record_tx }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "Save Stock Transaction",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1568,
+                                       192
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "insert",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "zHkUzfarCnatXOh8"
+                                                         },
+                                         "columns":  {
+                                                         "mappingMode":  "defineBelow",
+                                                         "value":  {
+                                                                       "transaction_id":  "={{ $(\u0027Validate Stock Change\u0027).item.json.transaction_id }}",
+                                                                       "trader_id":  "={{ $(\u0027Validate Stock Change\u0027).item.json.chat_id }}",
+                                                                       "transaction_type":  "={{ $(\u0027Validate Stock Change\u0027).item.json.tx_type }}",
+                                                                       "product_id":  "={{ $(\u0027Validate Stock Change\u0027).item.json.product_id }}",
+                                                                       "product_name":  "={{ $(\u0027Validate Stock Change\u0027).item.json.product_name }}",
+                                                                       "quantity":  "={{ $(\u0027Validate Stock Change\u0027).item.json.tx_quantity }}",
+                                                                       "unit_price":  "={{ $(\u0027Validate Stock Change\u0027).item.json.tx_unit_price }}",
+                                                                       "total_amount":  "={{ $(\u0027Validate Stock Change\u0027).item.json.tx_total }}",
+                                                                       "cogs":  0,
+                                                                       "gross_profit":  0,
+                                                                       "timestamp":  "={{ $(\u0027Validate Stock Change\u0027).item.json.timestamp }}",
+                                                                       "is_demo":  "={{ $(\u0027Validate Stock Change\u0027).item.json.is_demo }}",
+                                                                       "cost_known":  "={{ $(\u0027Validate Stock Change\u0027).item.json.cost_known }}"
+                                                                   },
+                                                         "schema":  [
+                                                                        {
+                                                                            "id":  "transaction_id",
+                                                                            "displayName":  "transaction_id",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "trader_id",
+                                                                            "displayName":  "trader_id",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "transaction_type",
+                                                                            "displayName":  "transaction_type",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "product_id",
+                                                                            "displayName":  "product_id",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "product_name",
+                                                                            "displayName":  "product_name",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "quantity",
+                                                                            "displayName":  "quantity",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "unit_price",
+                                                                            "displayName":  "unit_price",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "total_amount",
+                                                                            "displayName":  "total_amount",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "cogs",
+                                                                            "displayName":  "cogs",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "gross_profit",
+                                                                            "displayName":  "gross_profit",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "timestamp",
+                                                                            "displayName":  "timestamp",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "date",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "is_demo",
+                                                                            "displayName":  "is_demo",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "boolean",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "cost_known",
+                                                                            "displayName":  "cost_known",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "boolean",
+                                                                            "canBeUsedToMatch":  true
+                                                                        }
+                                                                    ]
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Return Stock Error",
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.5,
+                      "position":  [
+                                       896,
+                                       368
+                                   ],
+                      "parameters":  {
+                                         "mode":  "raw",
+                                         "jsonOutput":  "={{ JSON.stringify($json) }}"
+                                     }
+                  }
+              ],
+    "connections":  {
+                        "Stock Input":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "Get Trader Products",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "Get Trader Products":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "Validate Stock Change",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                },
+                        "Validate Stock Change":  {
+                                                      "main":  [
+                                                                   [
+                                                                       {
+                                                                           "node":  "Change Valid?",
+                                                                           "type":  "main",
+                                                                           "index":  0
+                                                                       }
+                                                                   ]
+                                                               ]
+                                                  },
+                        "Change Valid?":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "New Product?",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ],
+                                                           [
+                                                               {
+                                                                   "node":  "Return Stock Error",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          },
+                        "New Product?":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Create Product",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ],
+                                                          [
+                                                              {
+                                                                  "node":  "Update Product",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Create Product":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Return Stock Result",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Update Product":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Log Transaction?",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Log Transaction?":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Save Stock Transaction",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ],
+                                                              [
+                                                                  {
+                                                                      "node":  "Return Stock Result",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "Save Stock Transaction":  {
+                                                       "main":  [
+                                                                    [
+                                                                        {
+                                                                            "node":  "Return Stock Result",
+                                                                            "type":  "main",
+                                                                            "index":  0
+                                                                        }
+                                                                    ]
+                                                                ]
+                                                   }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "timezone":  null
+                 }
+}

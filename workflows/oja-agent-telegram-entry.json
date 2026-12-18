@@ -1,0 +1,274 @@
+{
+    "name":  "Oja Agent - Telegram Entry",
+    "nodes":  [
+                  {
+                      "name":  "Telegram Message Received",
+                      "type":  "n8n-nodes-base.telegramTrigger",
+                      "typeVersion":  1.5,
+                      "position":  [
+                                       0,
+                                       80
+                                   ],
+                      "parameters":  {
+                                         "updates":  [
+                                                         "message"
+                                                     ],
+                                         "additionalFields":  {
+
+                                                              }
+                                     }
+                  },
+                  {
+                      "name":  "Is Voice Note?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       224,
+                                       80
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "loose",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $json.message.voice ? \"yes\" : \"no\" }}",
+                                                                                   "rightValue":  "yes",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Download Voice Note",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       496,
+                                       128
+                                   ],
+                      "parameters":  {
+                                         "resource":  "file",
+                                         "fileId":  "={{ $json.message.voice.file_id }}",
+                                         "additionalFields":  {
+
+                                                              }
+                                     }
+                  },
+                  {
+                      "name":  "Transcribe Voice Note",
+                      "type":  "@n8n/n8n-nodes-langchain.openAi",
+                      "typeVersion":  2.3,
+                      "position":  [
+                                       720,
+                                       128
+                                   ],
+                      "parameters":  {
+                                         "resource":  "audio",
+                                         "operation":  "transcribe",
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Prepare Trader Message",
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.5,
+                      "position":  [
+                                       976,
+                                       80
+                                   ],
+                      "parameters":  {
+                                         "assignments":  {
+                                                             "assignments":  [
+                                                                                 {
+                                                                                     "id":  "a1",
+                                                                                     "name":  "chat_id",
+                                                                                     "type":  "string",
+                                                                                     "value":  "={{ String($(\u0027Telegram Message Received\u0027).item.json.message.chat.id) }}"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "a3",
+                                                                                     "name":  "role",
+                                                                                     "type":  "string",
+                                                                                     "value":  "={{ String($(\u0027Telegram Message Received\u0027).item.json.message.chat.id) === \u0027YOUR_OWNER_TELEGRAM_CHAT_ID\u0027 ? \u0027owner\u0027 : \u0027customer\u0027 }}"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "a4",
+                                                                                     "name":  "sender_name",
+                                                                                     "type":  "string",
+                                                                                     "value":  "={{ $(\u0027Telegram Message Received\u0027).item.json.message.from.first_name || \u0027\u0027 }}"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "a2",
+                                                                                     "name":  "trader_text",
+                                                                                     "type":  "string",
+                                                                                     "value":  "={{ $json.text || $(\u0027Telegram Message Received\u0027).item.json.message.text || \u0027The trader sent a message type I cannot read (not text or voice).\u0027 }}"
+                                                                                 }
+                                                                             ]
+                                                         },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Ask Oja Agent",
+                      "type":  "n8n-nodes-base.messageAnAgent",
+                      "typeVersion":  3.1,
+                      "position":  [
+                                       1200,
+                                       64
+                                   ],
+                      "parameters":  {
+                                         "agentId":  {
+                                                         "__rl":  true,
+                                                         "mode":  "id",
+                                                         "value":  "rvkpteXCtQaGui6Q"
+                                                     },
+                                         "message":  "=[chat_id: {{ $json.chat_id }}] [role: {{ $json.role }}] [sender_name: {{ $json.sender_name }}]\n{{ $json.trader_text }}",
+                                         "advanced":  {
+                                                          "enableStreaming":  false,
+                                                          "session":  {
+                                                                          "session":  {
+                                                                                          "sessionIdType":  "customKey",
+                                                                                          "sessionKey":  "=oja-{{ $json.chat_id }}"
+                                                                                      }
+                                                                      }
+                                                      }
+                                     },
+                      "onError":  "continueErrorOutput"
+                  },
+                  {
+                      "name":  "Send Reply to Trader",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       1648,
+                                       80
+                                   ],
+                      "parameters":  {
+                                         "chatId":  "={{ $(\u0027Prepare Trader Message\u0027).item.json.chat_id }}",
+                                         "text":  "={{ $json.text }}",
+                                         "additionalFields":  {
+                                                                  "appendAttribution":  false
+                                                              }
+                                     }
+                  },
+                  {
+                      "name":  "Send Error Reply",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       1872,
+                                       80
+                                   ],
+                      "parameters":  {
+                                         "chatId":  "={{ $(\u0027Prepare Trader Message\u0027).item.json.chat_id }}",
+                                         "text":  "Sorry, something went wrong on my side. Please try again in a moment.",
+                                         "additionalFields":  {
+                                                                  "appendAttribution":  false
+                                                              }
+                                     }
+                  }
+              ],
+    "connections":  {
+                        "Telegram Message Received":  {
+                                                          "main":  [
+                                                                       [
+                                                                           {
+                                                                               "node":  "Is Voice Note?",
+                                                                               "type":  "main",
+                                                                               "index":  0
+                                                                           }
+                                                                       ]
+                                                                   ]
+                                                      },
+                        "Is Voice Note?":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Download Voice Note",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ],
+                                                            [
+                                                                {
+                                                                    "node":  "Prepare Trader Message",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Download Voice Note":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "Transcribe Voice Note",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                },
+                        "Transcribe Voice Note":  {
+                                                      "main":  [
+                                                                   [
+                                                                       {
+                                                                           "node":  "Prepare Trader Message",
+                                                                           "type":  "main",
+                                                                           "index":  0
+                                                                       }
+                                                                   ]
+                                                               ]
+                                                  },
+                        "Prepare Trader Message":  {
+                                                       "main":  [
+                                                                    [
+                                                                        {
+                                                                            "node":  "Ask Oja Agent",
+                                                                            "type":  "main",
+                                                                            "index":  0
+                                                                        }
+                                                                    ]
+                                                                ]
+                                                   },
+                        "Ask Oja Agent":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "Send Reply to Trader",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ],
+                                                           [
+                                                               {
+                                                                   "node":  "Send Error Reply",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "timezone":  null
+                 }
+}

@@ -1,0 +1,177 @@
+{
+    "name":  "Oja Agent - Daily Summary",
+    "nodes":  [
+                  {
+                      "name":  "Every Day 7AM (Africa/Lagos)",
+                      "type":  "n8n-nodes-base.scheduleTrigger",
+                      "typeVersion":  1.4,
+                      "position":  [
+                                       0,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "rule":  {
+                                                      "interval":  [
+                                                                       {
+                                                                           "field":  "days",
+                                                                           "daysInterval":  1,
+                                                                           "triggerAtHour":  7,
+                                                                           "triggerAtMinute":  0
+                                                                       }
+                                                                   ]
+                                                  }
+                                     }
+                  },
+                  {
+                      "name":  "Get Registered Traders",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       224,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "zRmtylT1p5P30lrV"
+                                                         },
+                                         "returnAll":  true
+                                     },
+                      "alwaysOutputData":  true
+                  },
+                  {
+                      "name":  "Pick Real Traders",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       448,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "language":  "javaScript",
+                                         "jsCode":  "// Sends yesterday\u0027s report to every registered trader with a numeric Telegram chat id (skips DEMO-TRADER).\nreturn $input.all()\n  .filter(i =\u003e i.json.trader_id \u0026\u0026 /^\\d+$/.test(String(i.json.telegram_chat_id || \u0027\u0027)))\n  .map(i =\u003e ({ json: { chat_id: String(i.json.telegram_chat_id) } }));"
+                                     }
+                  },
+                  {
+                      "name":  "Build Daily Report",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.4,
+                      "position":  [
+                                       672,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "source":  "database",
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "88ShvM4ZlbK36ANr"
+                                                        },
+                                         "mode":  "each",
+                                         "workflowInputs":  {
+                                                                "mappingMode":  "defineBelow",
+                                                                "value":  {
+                                                                              "chat_id":  "={{ $json.chat_id }}",
+                                                                              "period":  "yesterday"
+                                                                          },
+                                                                "schema":  [
+                                                                               {
+                                                                                   "id":  "chat_id",
+                                                                                   "displayName":  "chat_id",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               },
+                                                                               {
+                                                                                   "id":  "period",
+                                                                                   "displayName":  "period",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "type":  "string",
+                                                                                   "canBeUsedToMatch":  true
+                                                                               }
+                                                                           ],
+                                                                "matchingColumns":  [
+
+                                                                                    ]
+                                                            }
+                                     }
+                  },
+                  {
+                      "name":  "Send Daily Summary",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       896,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "resource":  "message",
+                                         "operation":  "sendMessage",
+                                         "chatId":  "={{ $json.trader_id }}",
+                                         "text":  "={{ $json.summary_text }}",
+                                         "additionalFields":  {
+                                                                  "appendAttribution":  false
+                                                              }
+                                     },
+                      "onError":  "continueRegularOutput"
+                  }
+              ],
+    "connections":  {
+                        "Get Registered Traders":  {
+                                                       "main":  [
+                                                                    [
+                                                                        {
+                                                                            "node":  "Pick Real Traders",
+                                                                            "type":  "main",
+                                                                            "index":  0
+                                                                        }
+                                                                    ]
+                                                                ]
+                                                   },
+                        "Build Daily Report":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "Send Daily Summary",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               },
+                        "Every Day 7AM (Africa/Lagos)":  {
+                                                             "main":  [
+                                                                          [
+                                                                              {
+                                                                                  "node":  "Get Registered Traders",
+                                                                                  "type":  "main",
+                                                                                  "index":  0
+                                                                              }
+                                                                          ]
+                                                                      ]
+                                                         },
+                        "Pick Real Traders":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Build Daily Report",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "timezone":  "Africa/Lagos"
+                 }
+}

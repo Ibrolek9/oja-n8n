@@ -1,0 +1,97 @@
+{
+    "name":  "Oja Tool - Get Inventory",
+    "nodes":  [
+                  {
+                      "name":  "Inventory Input",
+                      "type":  "n8n-nodes-base.executeWorkflowTrigger",
+                      "typeVersion":  1.3,
+                      "position":  [
+                                       0,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "inputSource":  "workflowInputs",
+                                         "workflowInputs":  {
+                                                                "values":  [
+                                                                               {
+                                                                                   "name":  "chat_id",
+                                                                                   "type":  "string"
+                                                                               }
+                                                                           ]
+                                                            }
+                                     }
+                  },
+                  {
+                      "name":  "Get Trader Products",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       224,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "atftBwGTIrDHRc5I"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "trader_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $(\u0027Inventory Input\u0027).first().json.chat_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "returnAll":  true
+                                     },
+                      "alwaysOutputData":  true
+                  },
+                  {
+                      "name":  "Format Inventory",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       448,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "language":  "javaScript",
+                                         "jsCode":  "const rows = $input.all().map(i =\u003e i.json).filter(r =\u003e r.product_id);\nconst n = v =\u003e (v === null || v === undefined || v === \u0027\u0027) ? null : Number(v);\nconst items = rows.map(p =\u003e {\n  const stock = n(p.current_stock) || 0, thr = n(p.low_stock_threshold), cost = n(p.purchase_cost);\n  return { product_name: p.product_name, unit: p.unit, current_stock: stock, purchase_cost: cost, selling_price: n(p.selling_price), low_stock_threshold: thr, is_low_stock: thr !== null \u0026\u0026 stock \u003c= thr, cost_missing: !(cost \u003e 0) };\n});\nreturn [{ json: {\n  chat_id: String($(\u0027Inventory Input\u0027).first().json.chat_id),\n  product_count: items.length,\n  products: items,\n  low_stock_products: items.filter(i =\u003e i.is_low_stock).map(i =\u003e i.product_name),\n  products_missing_cost: items.filter(i =\u003e i.cost_missing).map(i =\u003e i.product_name),\n  is_demo: rows.length \u003e 0 \u0026\u0026 rows[0].is_demo === true,\n  note: items.length === 0 ? \u0027No products yet. Ask the trader to add their first product.\u0027 : null\n} }];"
+                                     }
+                  }
+              ],
+    "connections":  {
+                        "Inventory Input":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "Get Trader Products",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "Get Trader Products":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "Format Inventory",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "timezone":  null
+                 }
+}

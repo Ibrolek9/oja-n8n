@@ -1,0 +1,419 @@
+{
+    "name":  "Oja Tool - Trader Profile",
+    "nodes":  [
+                  {
+                      "name":  "Profile Input",
+                      "type":  "n8n-nodes-base.executeWorkflowTrigger",
+                      "typeVersion":  1.3,
+                      "position":  [
+                                       0,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "inputSource":  "workflowInputs",
+                                         "workflowInputs":  {
+                                                                "values":  [
+                                                                               {
+                                                                                   "name":  "chat_id",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "action",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "business_name",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "preferred_language",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "summary_hour",
+                                                                                   "type":  "number"
+                                                                               }
+                                                                           ]
+                                                            }
+                                     }
+                  },
+                  {
+                      "name":  "Get Trader",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       272,
+                                       128
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "zRmtylT1p5P30lrV"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "trader_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $(\u0027Profile Input\u0027).first().json.chat_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "returnAll":  true
+                                     },
+                      "alwaysOutputData":  true
+                  },
+                  {
+                      "name":  "Decide Profile Change",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       496,
+                                       128
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "language":  "javaScript",
+                                         "jsCode":  "const inp = $(\u0027Profile Input\u0027).first().json;\nconst chat = String(inp.chat_id || \u0027\u0027).trim();\nconst action = String(inp.action || \u0027\u0027);\nconst ex = $input.all().map(i =\u003e i.json).find(r =\u003e r.trader_id) || null;\nconst fail = m =\u003e [{ json: { ok: false, op: \u0027none\u0027, error: m } }];\nif (!chat) return fail(\u0027Missing chat id.\u0027);\nif ([\u0027register\u0027, \u0027update\u0027, \u0027get\u0027].indexOf(action) \u003c 0) return fail(\u0027Action must be register, update or get.\u0027);\nif (action === \u0027get\u0027) return [{ json: { ok: true, op: \u0027none\u0027, registered: !!ex, profile: ex ? { business_name: ex.business_name, preferred_language: ex.preferred_language, summary_hour: ex.summary_hour, is_demo: ex.is_demo === true } : null } }];\nconst hasHour = inp.summary_hour !== null \u0026\u0026 inp.summary_hour !== undefined \u0026\u0026 inp.summary_hour !== \u0027\u0027;\nconst hour = hasHour ? Number(inp.summary_hour) : null;\nif (hasHour \u0026\u0026 (!Number.isInteger(hour) || hour \u003c 0 || hour \u003e 23)) return fail(\u0027Summary hour must be a whole number from 0 to 23 (Africa/Lagos time).\u0027);\nconst name = String(inp.business_name || \u0027\u0027).trim();\nconst lang = String(inp.preferred_language || \u0027\u0027).trim();\nif (action === \u0027register\u0027 \u0026\u0026 !ex \u0026\u0026 !name) return fail(\u0027Business name is required to register.\u0027);\nif (action === \u0027update\u0027 \u0026\u0026 !ex) return fail(\u0027Trader is not registered yet. Register first.\u0027);\nconst out = { ok: true, chat_id: chat, op: ex ? \u0027update\u0027 : \u0027insert\u0027, business_name: name || (ex ? ex.business_name : \u0027\u0027), preferred_language: lang || (ex ? ex.preferred_language : \u0027English\u0027), summary_hour: hour !== null ? hour : (ex \u0026\u0026 ex.summary_hour !== null \u0026\u0026 ex.summary_hour !== undefined ? Number(ex.summary_hour) : 20), registration_date: new Date().toISOString(), was_registered: !!ex };\nreturn [{ json: out }];"
+                                     }
+                  },
+                  {
+                      "name":  "New Trader?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       800,
+                                       224
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $json.op }}",
+                                                                                   "rightValue":  "insert",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "Register Trader",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1024,
+                                       128
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "insert",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "zRmtylT1p5P30lrV"
+                                                         },
+                                         "columns":  {
+                                                         "mappingMode":  "defineBelow",
+                                                         "value":  {
+                                                                       "trader_id":  "={{ $json.chat_id }}",
+                                                                       "telegram_chat_id":  "={{ $json.chat_id }}",
+                                                                       "business_name":  "={{ $json.business_name }}",
+                                                                       "preferred_language":  "={{ $json.preferred_language }}",
+                                                                       "registration_date":  "={{ $json.registration_date }}",
+                                                                       "summary_hour":  "={{ $json.summary_hour }}",
+                                                                       "is_demo":  false
+                                                                   },
+                                                         "schema":  [
+                                                                        {
+                                                                            "id":  "trader_id",
+                                                                            "displayName":  "trader_id",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "telegram_chat_id",
+                                                                            "displayName":  "telegram_chat_id",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "business_name",
+                                                                            "displayName":  "business_name",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "preferred_language",
+                                                                            "displayName":  "preferred_language",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "registration_date",
+                                                                            "displayName":  "registration_date",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "date",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "summary_hour",
+                                                                            "displayName":  "summary_hour",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "is_demo",
+                                                                            "displayName":  "is_demo",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "boolean",
+                                                                            "canBeUsedToMatch":  true
+                                                                        }
+                                                                    ]
+                                                     }
+                                     }
+                  },
+                  {
+                      "name":  "Return Profile Result",
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.5,
+                      "position":  [
+                                       1280,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "mode":  "raw",
+                                         "jsonOutput":  "={{ JSON.stringify($(\u0027Decide Profile Change\u0027).first().json) }}"
+                                     },
+                      "executeOnce":  true
+                  },
+                  {
+                      "name":  "Existing Trader?",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       1024,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "leftValue":  "={{ $json.op }}",
+                                                                                   "rightValue":  "update",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "Update Trader Profile",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1248,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "update",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "zRmtylT1p5P30lrV"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "trader_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $json.chat_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "columns":  {
+                                                         "mappingMode":  "defineBelow",
+                                                         "value":  {
+                                                                       "business_name":  "={{ $json.business_name }}",
+                                                                       "preferred_language":  "={{ $json.preferred_language }}",
+                                                                       "summary_hour":  "={{ $json.summary_hour }}"
+                                                                   },
+                                                         "schema":  [
+                                                                        {
+                                                                            "id":  "business_name",
+                                                                            "displayName":  "business_name",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "preferred_language",
+                                                                            "displayName":  "preferred_language",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "canBeUsedToMatch":  true
+                                                                        },
+                                                                        {
+                                                                            "id":  "summary_hour",
+                                                                            "displayName":  "summary_hour",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "canBeUsedToMatch":  true
+                                                                        }
+                                                                    ],
+                                                         "matchingColumns":  [
+
+                                                                             ]
+                                                     }
+                                     }
+                  }
+              ],
+    "connections":  {
+                        "Profile Input":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "Get Trader",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          },
+                        "Get Trader":  {
+                                           "main":  [
+                                                        [
+                                                            {
+                                                                "node":  "Decide Profile Change",
+                                                                "type":  "main",
+                                                                "index":  0
+                                                            }
+                                                        ]
+                                                    ]
+                                       },
+                        "Decide Profile Change":  {
+                                                      "main":  [
+                                                                   [
+                                                                       {
+                                                                           "node":  "New Trader?",
+                                                                           "type":  "main",
+                                                                           "index":  0
+                                                                       }
+                                                                   ]
+                                                               ]
+                                                  },
+                        "New Trader?":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "Register Trader",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ],
+                                                         [
+                                                             {
+                                                                 "node":  "Existing Trader?",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "Register Trader":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "Return Profile Result",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "Existing Trader?":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Update Trader Profile",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ],
+                                                              [
+                                                                  {
+                                                                      "node":  "Return Profile Result",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "Update Trader Profile":  {
+                                                      "main":  [
+                                                                   [
+                                                                       {
+                                                                           "node":  "Return Profile Result",
+                                                                           "type":  "main",
+                                                                           "index":  0
+                                                                       }
+                                                                   ]
+                                                               ]
+                                                  }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "timezone":  null
+                 }
+}

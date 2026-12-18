@@ -1,0 +1,185 @@
+{
+    "name":  "Oja Tool - Business Report",
+    "nodes":  [
+                  {
+                      "name":  "Report Input",
+                      "type":  "n8n-nodes-base.executeWorkflowTrigger",
+                      "typeVersion":  1.3,
+                      "position":  [
+                                       0,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "inputSource":  "workflowInputs",
+                                         "workflowInputs":  {
+                                                                "values":  [
+                                                                               {
+                                                                                   "name":  "chat_id",
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "period",
+                                                                                   "type":  "string"
+                                                                               }
+                                                                           ]
+                                                            }
+                                     }
+                  },
+                  {
+                      "name":  "Get Trader",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       224,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "zRmtylT1p5P30lrV"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "trader_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $(\u0027Report Input\u0027).first().json.chat_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "returnAll":  true
+                                     },
+                      "alwaysOutputData":  true
+                  },
+                  {
+                      "name":  "Get Transactions",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       448,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "zHkUzfarCnatXOh8"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "trader_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $(\u0027Report Input\u0027).first().json.chat_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "returnAll":  true
+                                     },
+                      "executeOnce":  true,
+                      "alwaysOutputData":  true
+                  },
+                  {
+                      "name":  "Get Products",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       672,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "resource":  "row",
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "atftBwGTIrDHRc5I"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "trader_id",
+                                                                                "condition":  "eq",
+                                                                                "keyValue":  "={{ $(\u0027Report Input\u0027).first().json.chat_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "returnAll":  true
+                                     },
+                      "executeOnce":  true,
+                      "alwaysOutputData":  true
+                  },
+                  {
+                      "name":  "Compute Report",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       896,
+                                       0
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "language":  "javaScript",
+                                         "jsCode":  "const inp = $(\u0027Report Input\u0027).first().json;\nconst p0 = String(inp.period || \u0027today\u0027).toLowerCase();\nconst period = p0.indexOf(\u0027week\u0027) \u003e= 0 ? \u0027week\u0027 : (p0.indexOf(\u0027yesterday\u0027) \u003e= 0 ? \u0027yesterday\u0027 : \u0027today\u0027);\nconst tz = \u0027Africa/Lagos\u0027;\nconst dayKey = d =\u003e new Date(d).toLocaleDateString(\u0027en-CA\u0027, { timeZone: tz });\nconst now = Date.now();\nconst days = [];\nconst startOffset = period === \u0027yesterday\u0027 ? 1 : 0;\nfor (let i = startOffset; i \u003c startOffset + (period === \u0027week\u0027 ? 7 : 1); i++) days.push(dayKey(now - i * 86400000));\nconst trader = $(\u0027Get Trader\u0027).all().map(i =\u003e i.json).find(r =\u003e r.trader_id) || null;\nconst tx = $(\u0027Get Transactions\u0027).all().map(i =\u003e i.json).filter(r =\u003e r.transaction_id \u0026\u0026 days.indexOf(dayKey(r.timestamp)) \u003e= 0);\nconst products = $(\u0027Get Products\u0027).all().map(i =\u003e i.json).filter(r =\u003e r.product_id);\nconst sales = tx.filter(r =\u003e r.transaction_type === \u0027sale\u0027);\nconst restocks = tx.filter(r =\u003e r.transaction_type === \u0027restock\u0027);\nconst n = v =\u003e Number(v) || 0;\nconst money = v =\u003e \u0027NGN \u0027 + Math.round(v).toLocaleString(\u0027en-NG\u0027);\nconst totalSales = sales.reduce((s, r) =\u003e s + n(r.total_amount), 0);\nconst known = sales.filter(r =\u003e r.cost_known === true);\nconst unknown = sales.length - known.length;\nconst gp = known.reduce((s, r) =\u003e s + n(r.gross_profit), 0);\nconst byProd = {};\nfor (const r of sales) { const k = r.product_name; byProd[k] = byProd[k] || { product: k, quantity: 0, revenue: 0 }; byProd[k].quantity += n(r.quantity); byProd[k].revenue += n(r.total_amount); }\nconst sold = Object.keys(byProd).map(k =\u003e byProd[k]).sort((a, b) =\u003e b.revenue - a.revenue);\nconst rs = {};\nfor (const r of restocks) { const k = r.product_name; rs[k] = rs[k] || { product: k, quantity: 0 }; rs[k].quantity += n(r.quantity); }\nconst restocked = Object.keys(rs).map(k =\u003e rs[k]);\nconst low = products.filter(p =\u003e p.low_stock_threshold !== null \u0026\u0026 p.low_stock_threshold !== undefined \u0026\u0026 n(p.current_stock) \u003c= n(p.low_stock_threshold)).map(p =\u003e ({ product: p.product_name, stock: n(p.current_stock), unit: p.unit, threshold: n(p.low_stock_threshold) }));\nconst daily = days.map(d =\u003e { const s = sales.filter(r =\u003e dayKey(r.timestamp) === d); return { date: d, sales: s.reduce((a, r) =\u003e a + n(r.total_amount), 0), transactions: s.length }; });\nlet gpText;\nif (sales.length === 0) gpText = \u0027No sales yet.\u0027;\nelse if (known.length === 0) gpText = \u0027Gross profit cannot be calculated yet: purchase costs are missing for the products sold.\u0027;\nelse gpText = \u0027Estimated gross profit: \u0027 + money(gp) + \u0027 (before rent, transport and other expenses; not net profit)\u0027 + (unknown \u003e 0 ? \u0027. Based on \u0027 + known.length + \u0027 of \u0027 + sales.length + \u0027 sales; \u0027 + unknown + \u0027 sale(s) have no purchase cost.\u0027 : \u0027.\u0027);\nlet insight;\nif (sold.length \u003e 0) insight = \u0027Top seller: \u0027 + sold[0].product + \u0027 (\u0027 + money(sold[0].revenue) + \u0027).\u0027;\nelse insight = \u0027No sales recorded in this period. Record sales as they happen to see trends.\u0027;\nif (low.length \u003e 0) insight += \u0027 Restock soon: \u0027 + low.map(l =\u003e l.product).join(\u0027, \u0027) + \u0027.\u0027;\nconst label = period === \u0027week\u0027 ? \u0027last 7 days\u0027 : (period === \u0027yesterday\u0027 ? \u0027yesterday\u0027 : \u0027today\u0027);\nconst lines = [];\nlines.push(\u0027Oja summary (\u0027 + label + \u0027)\u0027 + (trader \u0026\u0026 trader.business_name ? \u0027 - \u0027 + trader.business_name : \u0027\u0027) + (trader \u0026\u0026 trader.is_demo === true ? \u0027 [DEMO DATA]\u0027 : \u0027\u0027));\nlines.push(\u0027Sales: \u0027 + money(totalSales) + \u0027 from \u0027 + sales.length + \u0027 transaction(s)\u0027);\nlines.push(gpText);\nlines.push(low.length ? \u0027Low stock: \u0027 + low.map(l =\u003e l.product + \u0027 (\u0027 + l.stock + \u0027 \u0027 + l.unit + \u0027 left)\u0027).join(\u0027, \u0027) : \u0027Low stock: none\u0027);\nlines.push(restocked.length ? \u0027Restocked: \u0027 + restocked.map(r =\u003e r.product + \u0027 +\u0027 + r.quantity).join(\u0027, \u0027) : \u0027Restocked: none\u0027);\nlines.push(\u0027Insight: \u0027 + insight);\nreturn [{ json: {\n  trader_id: String(inp.chat_id),\n  period: period,\n  business_name: trader ? trader.business_name : null,\n  is_demo: trader ? trader.is_demo === true : false,\n  total_sales: totalSales,\n  transaction_count: sales.length,\n  gross_profit_estimate: known.length ? gp : null,\n  gross_profit_available: known.length \u003e 0,\n  sales_without_cost: unknown,\n  gross_profit_note: gpText,\n  products_sold: sold,\n  restocking: restocked,\n  low_stock: low,\n  current_stock: products.map(p =\u003e ({ product: p.product_name, stock: n(p.current_stock), unit: p.unit, threshold: p.low_stock_threshold })),\n  daily_breakdown: daily,\n  insight: insight,\n  summary_text: lines.join(\u0027\\n\u0027)\n} }];"
+                                     }
+                  }
+              ],
+    "connections":  {
+                        "Report Input":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Get Trader",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Get Trader":  {
+                                           "main":  [
+                                                        [
+                                                            {
+                                                                "node":  "Get Transactions",
+                                                                "type":  "main",
+                                                                "index":  0
+                                                            }
+                                                        ]
+                                                    ]
+                                       },
+                        "Get Transactions":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Get Products",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "Get Products":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Compute Report",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "timezone":  null
+                 }
+}
